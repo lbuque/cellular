@@ -1,0 +1,130 @@
+# Cellular 设计与实现
+
+## 参考来源
+
+信息组织参考 [Cellular-Z](https://play.google.com/store/apps/details?id=make.more.r2d2.cellular_z.play)，
+聚焦蜂窝网络、基站与信号参数监测，并保留 GNSS 定位；视觉沿用 iOS 风格。
+
+模组协议参考 [Xinyuan-LilyGO/T-Display-K230](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/main/k230_launcher)
+的 `k230_launcher/k230_phone_ui/src/ui_cellular.c` 及
+`ui_nrf9151_manager.c/.h`，审阅版本为
+[`bb831ab358b6`](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/bb831ab358b66f5bd9a87ecd7c580fee4537492e/k230_launcher)。
+本应用通过 Nordic nRF9151 Serial LTE Modem（SLM）获取真实数据，使用独立
+C++17 Model、串口服务及 LVGL 9.5 页面实现，不依赖 Launcher 源码。
+数据范围以单个 nRF9151 的 LTE-M / NB-IoT 与 GNSS 能力为准，界面不模拟
+设备不具备的无线制式、额外 SIM 或无线接口。
+
+K230 专属的 `/dev/mem`、GPIO 电源控制和引脚复用代码不适用于当前
+Linux AArch64 平台，因此模组供电及串口准备由设备系统负责。
+
+## 信息架构与视觉
+
+应用保留 Cellular（内部 Overview）、Modem、Location 三个页面。
+Cellular 页参考 Cellular-Z 的 SIM、Network operator、Serving cell、Signal strength
+信息分组，将运营商和注册状态、服务小区参数、信号数值与趋势放在同一视图。
+Modem 页提供 SIM / 模组身份、数据连接、APN 与诊断，Location 页提供 GNSS。
+横竖屏使用同一套对象和数据模型，依据父容器可用尺寸重新组织导航及内容，
+保留输入与业务状态。
+
+视觉采用 iOS 设置类工具的分组卡片、明确的信息层级、简短标签和充足触摸区域。
+页面底色与容器色复用公共语义颜色；绿色用于蜂窝服务与积极状态，蓝色用于链接
+和交互强调。应用图标为 128×128 RGBA 的绿色圆角方块与白色蜂窝天线。
+文本使用 AppKit 的 Inter / Source Han Sans CN / Font Awesome 字体链。
+Location 页根据卫星的方位角和仰角绘制天空图：中心代表天顶，外圈代表地平线，
+卫星点显示 PRN 并以信号状态区分。天空图与列表使用同一份模组数据。
+
+## 蜂窝监测数据
+
+模组已连接、空闲且没有待处理错误时，应用每 5 秒触发一次只读监测。
+趋势保存最近 60 个 RSRP 采样点，RSRQ 显示当前测量值；命令执行期间的串口
+操作由后台统一调度。连接失败后可通过 Refresh 重试。
+
+| 参数 | 含义 |
+| --- | --- |
+| MCC / MNC | 移动国家码与移动网络码 |
+| TAC | 跟踪区码 |
+| Cell ID | 服务小区标识 |
+| PCI | 物理小区标识 |
+| EARFCN | LTE 绝对射频信道编号 |
+| LTE Band | 当前 LTE 频段 |
+| RSRP（dBm） | 参考信号接收功率 |
+| RSRQ（dB） | 参考信号接收质量 |
+
+数据来自 nRF9151 的实际 AT 响应。演示模式提供明确标识的样例数据；真实模式
+未提供的字段保持未知，避免将未实现的测量或其他无线接口伪装成设备能力。
+
+## 代码边界
+
+| 模块 | 职责 |
+| --- | --- |
+| `src/app.cpp` | 应用生命周期，拥有 ViewModel 和 View |
+| `src/pages/cellular/cellular_model.*` | 会话状态、输入校验、命令调度、演示数据 |
+| `src/services/cellular_protocol.*` | AT 响应、NMEA 及网络参数解析 |
+| `src/services/serial_transport.*` | 串口打开、配置、独占、限时交换与关闭 |
+| `src/pages/cellular/cellular_view_model.*` | 导航、用户命令与 LVGL Subject 发布 |
+| `src/pages/cellular/cellular_view.*` | LVGL 组件、响应式布局与事件转发 |
+
+Model 不依赖 LVGL。串口工作线程只持有后端资源，不访问 widget 或 Subject；
+主线程轮询完成结果后更新展示状态。ViewModel 的生命周期覆盖 View 的绑定，
+应用关闭时移除页面、定时器与观察者，再结束后端工作。
+
+## 模组与协议
+
+目标设备为运行 Nordic SLM 固件的 nRF9151。默认串口 `/dev/ttyACM0`，固定
+115200 baud、8 data bits、无校验、1 stop bit。其他模组即使提供基础 AT
+命令，也不一定兼容 Nordic 的 `AT#X...` 和 `AT%X...` 扩展。
+
+`%XMONITOR` 的字段位置参照 Nordic SDK v2.9.0 的
+[link_api.c](https://github.com/nrfconnect/sdk-nrf/blob/v2.9.0/samples/cellular/modem_shell/src/link/link_api.c#L244)，
+RSRP / RSRQ 编码换算参照
+[modem_info.h](https://github.com/nrfconnect/sdk-nrf/blob/v2.9.0/include/modem/modem_info.h#L81)。
+自动采样与 Run network check 均只读取状态；数据连接和 APN 设置由相应的
+用户操作显式触发。
+
+| 功能 | 协议来源 |
+| --- | --- |
+| 模组身份 | `AT+CGSN`、`AT+CGMR` |
+| SIM | `AT+CPIN?`、`AT%XICCID`、`AT+CIMI` |
+| 蜂窝状态 | `AT+CEREG?`、`AT+CESQ`、`AT+COPS?`、`AT+CGATT?` |
+| 服务小区与信号监测 | `AT%XMONITOR` 与网络测量响应 |
+| IP / APN | `AT+CGPADDR`、`AT+CGDCONT?` |
+| 数据连接 / APN 设置 | `AT+CGATT`、`AT+CGACT`、`AT+CGDCONT` |
+| Ping | `AT#XPING` 与统计结果 |
+| GNSS | `AT#XGNSS`、`AT#XNMEA`、GGA / RMC / GSV NMEA 与 `#XGNSSPOS` 定位数据 |
+
+GNSS 界面区分“正在运行”和“已有定位”。无 fix 的数据不应显示为已定位；
+可见卫星数量与用于定位的卫星信息按实际响应更新。网络注册、分组附着和
+PDP 数据连接保留独立状态；串口断开后清除当前连接与定位有效状态。
+
+GNSS 启动配置 LTE-M + GNSS system mode，兼容参考固件的三参数启动命令和
+四参数回退形式；NMEA 解析同时接收裸语句与 `#XGNSSNMEA:` 包装形式，并验证
+语句校验和。Modem 页可配置 APN、启停 PDP 数据连接及执行 Ping；这些操作
+会向真实模组发送设置或网络命令。
+
+网络参数应明确区分有效值、未提供和未注册状态。信号指标保留其物理单位，
+未收到模组响应时不把缺失数据解释为零。后台查询在独立线程中执行，
+等待可随应用关闭中断。
+
+## 运行配置
+
+| 环境变量 | 行为 |
+| --- | --- |
+| `CELLULAR_DEMO=1` | 强制本地演示，不打开串口或发出网络请求 |
+| `CELLULAR_DEMO=0` | 强制真实模组 |
+| `CELLULAR_PORT=/dev/ttyUSB0` | 覆盖串口；未显式设置 Demo 时启用真实模组 |
+
+没有环境变量时，桌面平台默认演示，Linux AArch64 默认真实模组。界面明确
+展示 Demo 状态；演示数据与真实模组失败状态不混用。APN、Ping 目标和
+界面输入仅保存在进程内，当前版本不持久化设置。
+
+## 验证范围
+
+主机测试覆盖模型规则、协议解析、异步命令、ViewModel 绑定，以及
+`568×1232`、`1232×568`、`320×568` 三种视口的界面。PTY 伪终端验证
+模组查询、未知参数、可选监测命令不支持、只读监测约束、断线、异步取消和缺失
+串口错误。渲染产物必须人工检查文字、触摸操作与布局。交叉编译和 Debian 打包验证
+设备产物与安装路径，不代表真实网络已验证。
+
+设备验收需连接真实 nRF9151，分别检查：SIM 插入与拔出、无网络与漫游状态、
+串口断开、基站参数读取、不同信号条件下的测量以及 GNSS 室外首次定位。
+使用时应避免其他程序同时打开同一串口。

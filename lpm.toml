@@ -1,0 +1,61 @@
+schema_version = 1
+
+[project]
+package = "lilygo-ui-cellular"
+version = "0.1.0"
+app_id = "cc.lilygo.ui.Cellular"
+title = "Cellular"
+summary = "Cellular network, signal and GNSS monitoring for LILYGO"
+description = "An iOS-inspired cellular monitor for Nordic nRF9151 SLM modems with network and serving-cell information, signal measurements, SIM details, GNSS positioning and an explicit desktop demo."
+license = "MIT"
+source_repo = "https://github.com/LILYGO-UI/cellular"
+homepage = "https://github.com/LILYGO-UI/cellular"
+categories = ["Network", "Utilities"]
+
+[[project.authors]]
+name = "lbuque"
+email = "110239031@qq.com"
+
+[project.assets]
+icon = "assets/app-icon.png"
+
+[[project.assets.screenshots]]
+path = "assets/previews/preview1.png"
+caption = "Cellular network and signal overview"
+
+[[project.assets.screenshots]]
+path = "assets/previews/preview-landscape.png"
+caption = "Responsive landscape overview"
+
+[[project.assets.screenshots]]
+path = "assets/previews/preview-location.png"
+caption = "GNSS position and satellite sky view"
+
+[[project.permissions]]
+id = "network"
+reason = "Inspect cellular network connectivity and run network diagnostics"
+
+[[project.permissions]]
+id = "serial"
+reason = "Communicate with a cellular modem over its serial AT command port"
+
+[[project.permissions]]
+id = "location"
+reason = "Display the modem's GNSS position and visible satellites"
+
+[project.compatibility]
+architectures = ["arm64"]
+min_appkit_version = "0.1.0"
+
+[project.launcher]
+order = 90
+
+[build]
+host_preset = "host-simulator"
+cross_preset = "cm0-cross"
+package_dir = "dist"
+
+[deploy]
+host = "raspberrypi.local"
+user = "pi"
+port = 22
