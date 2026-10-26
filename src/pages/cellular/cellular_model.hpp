@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-enum class CellularTab { Overview, Modem, Gnss };
+enum class CellularTab { Overview, Modem, Gnss, AtLogs };
 enum class CellularCommand {
     Refresh,
     CheckSim,
@@ -33,6 +33,14 @@ struct CellularSatellite {
     int elevation = 0;
     int azimuth   = 0;
     int cn0       = 0;
+};
+
+struct CellularAtLogEntry {
+    std::uint64_t id = 0;
+    std::string timestamp;
+    std::string command;
+    std::string response;
+    std::string error;
 };
 
 struct CellularState {
@@ -79,6 +87,7 @@ struct CellularState {
     std::string ping_result;
     std::string nmea;
     std::string log;
+    std::vector<CellularAtLogEntry> at_log;
     std::vector<CellularSatellite> sky;
 };
 

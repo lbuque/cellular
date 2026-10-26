@@ -14,6 +14,7 @@ configure_file(
     @ONLY)
 
 add_library(lilygo_ui_cellular_core STATIC
+    src/pages/at_log/at_log_model.cpp
     src/pages/cellular/cellular_model.cpp
     src/services/cellular_protocol.cpp
     src/services/serial_transport.cpp)
@@ -28,6 +29,8 @@ target_link_libraries(lilygo_ui_cellular_core PUBLIC Threads::Threads)
 add_library(lilygo_ui_cellular_ui STATIC
     src/app.cpp
     src/components/components.cpp
+    src/pages/at_log/at_log_view.cpp
+    src/pages/at_log/at_log_view_model.cpp
     src/pages/cellular/cellular_view.cpp
     src/pages/cellular/cellular_view_model.cpp)
 target_include_directories(lilygo_ui_cellular_ui PUBLIC
@@ -86,6 +89,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(cellular-view-model-tests PRIVATE
         lilygo_ui_cellular_ui)
     add_test(NAME cellular-view-model COMMAND cellular-view-model-tests)
+
+    add_executable(cellular-at-log-tests tests/test_at_log.cpp)
+    target_compile_options(cellular-at-log-tests PRIVATE
+        -Wall -Wextra -Wpedantic -UNDEBUG)
+    target_link_libraries(cellular-at-log-tests PRIVATE lilygo_ui_cellular_ui)
+    add_test(NAME cellular-at-log COMMAND cellular-at-log-tests)
 
     add_executable(cellular-render-ui tests/render_ui.cpp)
     target_compile_options(cellular-render-ui PRIVATE

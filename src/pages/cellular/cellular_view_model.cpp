@@ -6,6 +6,7 @@
 CellularViewModel::CellularViewModel(CellularConfig config)
     : model_(std::move(config)), last_revision_(model_.revision()), last_activity_tick_(lv_tick_get())
 {
+    at_log_.update(model_.state().at_log);
 }
 
 const CellularState &CellularViewModel::state() const noexcept
@@ -28,10 +29,15 @@ CellularTab CellularViewModel::selected_tab() const noexcept
     return static_cast<CellularTab>(navigation_.value());
 }
 
+AtLogViewModel &CellularViewModel::at_log_view_model() noexcept
+{
+    return at_log_;
+}
+
 void CellularViewModel::select_tab(CellularTab tab) noexcept
 {
     const auto value = static_cast<int>(tab);
-    if (value < static_cast<int>(CellularTab::Overview) || value > static_cast<int>(CellularTab::Gnss)) return;
+    if (value < static_cast<int>(CellularTab::Overview) || value > static_cast<int>(CellularTab::AtLogs)) return;
     if (navigation_.value() != value) navigation_.set(value);
 }
 
@@ -69,7 +75,8 @@ bool CellularViewModel::execute(CellularCommand command, const CellularFields &f
 bool CellularViewModel::publish_if_changed() noexcept
 {
     if (last_revision_ == model_.revision()) return false;
-    last_revision_  = model_.revision();
+    last_revision_ = model_.revision();
+    at_log_.update(model_.state().at_log);
     const auto next = revision_.value() == std::numeric_limits<std::int32_t>::max() ? 0 : revision_.value() + 1;
     revision_.set(next);
     return true;

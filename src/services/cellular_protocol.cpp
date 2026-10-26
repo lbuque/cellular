@@ -265,9 +265,24 @@ void parse(CellularState& state, const std::string& response, const std::string&
             state.ip = fields[1];
         else if (name == "+CGDCONT" && fields.size() > 2)
             state.apn = fields[2];
-        else if (name == "#XGNSS" && !fields.empty())
-            state.gnss_running = integer(fields[0], 0) != 0;
-        else if (name == "#XGNSSPOS" && fields.size() >= 2) {
+        else if (name == "#XGNSS") {
+            // SLM reports <service>,<status>; service 1 alone does not mean
+            // positioning is active. Do not interpret older coordinate reports
+            // with more fields as a status notification.
+            if (fields.size() == 2 && integer(fields[0]) == 1) {
+                const int status = integer(fields[1]);
+                if (status >= 0 && status <= 4) {
+                    state.gnss_running = status == 1 || status == 2;
+                    if (status == 0 || status == 3) state.gnss_fix = false;
+                    // Status 4 ends a single-fix session; keep its coordinates.
+                }
+            } else if (fields.size() == 2 && integer(fields[0]) == 0 && integer(fields[1]) == 0) {
+                state.gnss_running = state.gnss_fix = false;
+            } else if (fields.size() == 1 && (fields[0] == "0" || fields[0] == "1")) {
+                state.gnss_running = fields[0] == "1";
+                if (!state.gnss_running) state.gnss_fix = false;
+            }
+        } else if (name == "#XGNSSPOS" && fields.size() >= 2) {
             double lat = 0, lon = 0;
             if (number(fields[0], lat) && number(fields[1], lon) && std::abs(lat) <= 90 && std::abs(lon) <= 180) {
                 state.latitude  = lat;

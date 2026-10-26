@@ -2,6 +2,7 @@
 #define LILYGO_UI_CELLULAR_VIEW_MODEL_HPP
 
 #include "components/lv_subject.hpp"
+#include "pages/at_log/at_log_view_model.hpp"
 #include "pages/cellular/cellular_model.hpp"
 
 #include <cstdint>
@@ -16,6 +17,7 @@ public:
     [[nodiscard]] lv_subject_t *revision_subject() noexcept;
     [[nodiscard]] lv_subject_t *navigation_subject() noexcept;
     [[nodiscard]] CellularTab selected_tab() const noexcept;
+    [[nodiscard]] AtLogViewModel &at_log_view_model() noexcept;
 
     void select_tab(CellularTab tab) noexcept;
     bool refresh();
@@ -26,11 +28,12 @@ private:
     bool publish_if_changed() noexcept;
 
     CellularModel model_;
+    AtLogViewModel at_log_;
     std::uint64_t last_revision_;
     std::uint32_t last_activity_tick_;
     IntSubject revision_{0};
     IntSubject navigation_{static_cast<int>(CellularTab::Overview), static_cast<int>(CellularTab::Overview),
-                           static_cast<int>(CellularTab::Gnss)};
+                           static_cast<int>(CellularTab::AtLogs)};
 };
 
 #endif

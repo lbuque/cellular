@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "pages/cellular/cellular_view.hpp"
 
 #include <cm0/typography.h>
 
@@ -83,6 +84,7 @@ void check_shell()
     assert_inside(navigation, surface, "tab bar");
     assert_inside(object("app_title"), header, "page title");
     assert_inside(object("app_title"), lv_obj_get_parent(object("app_title")), "title heading");
+    assert(!lv_obj_find_by_name(root, "app_brand"));
     assert_inside(object("connection_mode"), header, "mode badge");
     assert(bounds(header).y2 < bounds(content).y1);
     assert(bounds(content).y2 < bounds(status).y1);
@@ -90,7 +92,7 @@ void check_shell()
     assert(lv_obj_get_height(content) >= 60);
     assert(!lv_obj_has_flag(navigation, LV_OBJ_FLAG_HIDDEN));
     assert(lv_obj_has_flag(object("input_keyboard"), LV_OBJ_FLAG_HIDDEN));
-    const std::array<const char *, 3> names = {"tab_overview", "tab_modem", "tab_gnss"};
+    const std::array<const char *, 4> names = {"tab_overview", "tab_modem", "tab_gnss", "tab_at_logs"};
     assert(lv_obj_get_child_count(navigation) == names.size());
     assert(!lv_obj_find_by_name(root, "tab_http"));
     assert(!lv_obj_find_by_name(root, "tab_mqtt"));
@@ -132,9 +134,9 @@ void finish_command(bool expect_success = true)
 
 void select_tab(std::size_t index)
 {
-    const std::array<const char *, 3> tabs   = {"tab_overview", "tab_modem", "tab_gnss"};
-    const std::array<const char *, 3> pages  = {"page_overview", "page_modem", "page_gnss"};
-    const std::array<const char *, 3> titles = {"Cellular", "Modem", "Location"};
+    const std::array<const char *, 4> tabs   = {"tab_overview", "tab_modem", "tab_gnss", "tab_at_logs"};
+    const std::array<const char *, 4> pages  = {"page_overview", "page_modem", "page_gnss", "page_at_logs"};
+    const std::array<const char *, 4> titles = {"Cellular", "Modem", "Location", "Debug"};
     assert(index < tabs.size());
     lv_obj_send_event(object(tabs[index]), LV_EVENT_CLICKED, nullptr);
     lv_obj_update_layout(root);
@@ -162,6 +164,9 @@ void edit_field(const char *name, const char *text)
     lv_obj_send_event(field, LV_EVENT_FOCUSED, nullptr);
     auto *keyboard = object("input_keyboard");
     assert(!lv_obj_has_flag(keyboard, LV_OBJ_FLAG_HIDDEN));
+    auto *navigation = object("tab_bar");
+    assert(!lv_obj_has_flag(navigation, LV_OBJ_FLAG_HIDDEN));
+    assert(bounds(keyboard).y2 < bounds(navigation).y1);
     assert(lv_keyboard_get_textarea(keyboard) == field);
     lv_textarea_set_text(field, text);
     lv_obj_send_event(keyboard, LV_EVENT_READY, nullptr);
@@ -226,6 +231,213 @@ std::size_t signal_history_points()
     }
     assert(samples <= 60);
     return samples;
+}
+
+std::vector<lv_obj_t *> visible_at_log_entries()
+{
+    std::vector<lv_obj_t *> result;
+    auto *entries = object("at_log_entries");
+    for (std::uint32_t index = 0; index < lv_obj_get_child_count(entries); ++index) {
+        auto *entry = lv_obj_get_child(entries, index);
+        if (!lv_obj_has_flag(entry, LV_OBJ_FLAG_HIDDEN)) result.push_back(entry);
+    }
+    assert(result.size() <= 10);
+    return result;
+}
+
+std::string at_log_text(lv_obj_t *entry, const char *name)
+{
+    auto *label = lv_obj_find_by_name(entry, name);
+    assert(label);
+    return lv_label_get_text(label);
+}
+
+void check_at_log_layout()
+{
+    lv_obj_update_layout(root);
+    auto *search = object("at_log_search");
+    assert_inside(search, lv_obj_get_parent(search), "AT log search panel");
+    for (const auto *name : {"at_log_query", "at_log_reset", "at_log_count", "at_log_page", "at_log_previous",
+                             "at_log_next", "clear_log"}) {
+        auto *control = object(name);
+        assert_inside(control, lv_obj_get_parent(control), name);
+        assert_inside(control, search, name);
+        if (lv_obj_check_type(control, &lv_button_class)) {
+            assert(lv_obj_get_width(control) >= 44 && lv_obj_get_height(control) >= 44);
+            for (std::uint32_t index = 0; index < lv_obj_get_child_count(control); ++index)
+                assert_inside(lv_obj_get_child(control, index), control, "AT log button label");
+        }
+    }
+    for (auto *entry : visible_at_log_entries()) {
+        assert_inside(entry, object("at_log_entries"), "AT log entry");
+        for (const auto *name : {"at_log_time", "at_log_command", "at_log_error"}) {
+            auto *label = lv_obj_find_by_name(entry, name);
+            assert(label);
+            if (!lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN)) assert_inside(label, entry, name);
+        }
+        auto *response = lv_obj_find_by_name(entry, "at_log_response");
+        assert(response);
+        // Long responses intentionally scroll inside the bounded response box.
+        auto *response_box = lv_obj_get_parent(response);
+        assert_inside(response_box, entry, "AT log response box");
+        assert(bounds(response).x1 >= bounds(response_box).x1);
+        assert(bounds(response).x2 <= bounds(response_box).x2);
+    }
+}
+
+void check_signal_log_results()
+{
+    const auto entries = visible_at_log_entries();
+    assert(!entries.empty());
+    for (auto *entry : entries) {
+        assert(at_log_text(entry, "at_log_command") == "AT+CESQ");
+        assert(!at_log_text(entry, "at_log_time").empty());
+        const auto response = at_log_text(entry, "at_log_response");
+        assert(response.find("+CESQ:") != std::string::npos);
+        assert(response.find("OK") != std::string::npos);
+        auto *error = lv_obj_find_by_name(entry, "at_log_error");
+        assert(error && lv_obj_has_flag(error, LV_OBJ_FLAG_HIDDEN));
+    }
+    assert(lv_obj_has_flag(object("at_log_empty"), LV_OBJ_FLAG_HIDDEN));
+    check_at_log_layout();
+}
+
+void check_at_logs(const std::string &capture_path, int width, int height)
+{
+    select_tab(3);
+    assert(visible_at_log_entries().size() == 10);
+    assert(label_text("at_log_count").find("0 of ") != 0);
+    assert(label_text("at_log_page").find("Page 1 / ") == 0);
+    assert(lv_obj_has_state(object("at_log_previous"), LV_STATE_DISABLED));
+    assert(!lv_obj_has_state(object("at_log_next"), LV_STATE_DISABLED));
+    check_at_log_layout();
+    capture(page_path(capture_path, "at-logs"));
+
+    click_action("at_log_next");
+    assert(label_text("at_log_page").find("Page 2 / ") == 0);
+    assert(!lv_obj_has_state(object("at_log_previous"), LV_STATE_DISABLED));
+    assert(!visible_at_log_entries().empty());
+    click_action("at_log_previous");
+    assert(label_text("at_log_page").find("Page 1 / ") == 0);
+
+    // Find a command and retain its complete response, including its final result.
+    edit_field("at_log_query", "  at+cesq  ");
+    check_signal_log_results();
+    const auto filtered_count = label_text("at_log_count");
+    assert(label_text("at_log_page").find("Page 1 / ") == 0);
+    capture(page_path(capture_path, "at-logs-search"));
+    select_tab(0);
+    select_tab(3);
+    assert(std::string(lv_textarea_get_text(object("at_log_query"))) == "  at+cesq  ");
+    assert(label_text("at_log_count") == filtered_count);
+    check_signal_log_results();
+
+    // Resizing must keep the search object, text, focus and filtered responses.
+    auto *query = object("at_log_query");
+    lv_obj_send_event(query, LV_EVENT_FOCUSED, nullptr);
+    assert(lv_keyboard_get_textarea(object("input_keyboard")) == query);
+    resize_display(height, width);
+    assert(object("at_log_query") == query);
+    assert(lv_keyboard_get_textarea(object("input_keyboard")) == query);
+    assert(std::string(lv_textarea_get_text(query)) == "  at+cesq  ");
+    assert(label_text("at_log_count") == filtered_count);
+    check_signal_log_results();
+    lv_obj_send_event(object("input_keyboard"), LV_EVENT_READY, nullptr);
+    check_shell();
+    resize_display(width, height);
+
+    // Background monitoring publishes new transactions without clearing a search.
+    lv_tick_inc(5000);
+    pump();
+    finish_command();
+    assert(std::string(lv_textarea_get_text(query)) == "  at+cesq  ");
+    assert(label_text("at_log_count") != filtered_count);
+    check_signal_log_results();
+
+    // Searching response content returns the entire associated transaction.
+    edit_field("at_log_query", "+cesq:");
+    check_signal_log_results();
+    edit_field("at_log_query", "no-such-at-response");
+    assert(visible_at_log_entries().empty());
+    assert(label_text("at_log_count").find("0 of ") == 0);
+    assert(label_text("at_log_page") == "Page 0 / 0");
+    assert(label_text("at_log_empty") == "No matching commands. Try another search.");
+    assert(!lv_obj_has_flag(object("at_log_empty"), LV_OBJ_FLAG_HIDDEN));
+    assert(lv_obj_has_state(object("at_log_previous"), LV_STATE_DISABLED));
+    assert(lv_obj_has_state(object("at_log_next"), LV_STATE_DISABLED));
+    click_action("at_log_reset");
+    assert(std::string(lv_textarea_get_text(object("at_log_query"))).empty());
+    assert(visible_at_log_entries().size() == 10);
+
+    click_action("clear_log");
+    assert(visible_at_log_entries().empty());
+    assert(label_text("at_log_count") == "0 of 0 commands");
+    assert(label_text("at_log_page") == "Page 0 / 0");
+    assert(label_text("at_log_empty") == "No AT commands recorded yet.");
+    assert(!lv_obj_has_flag(object("at_log_empty"), LV_OBJ_FLAG_HIDDEN));
+    select_tab(1);
+    click_action("check_network");
+    select_tab(3);
+    edit_field("at_log_query", "AT+CEREG?");
+    assert(!visible_at_log_entries().empty());
+    for (auto *entry : visible_at_log_entries()) {
+        assert(at_log_text(entry, "at_log_command") == "AT+CEREG?");
+        assert(at_log_text(entry, "at_log_response").find("+CEREG:") != std::string::npos);
+    }
+    click_action("at_log_reset");
+}
+
+void check_long_at_log_response(const std::string &capture_path)
+{
+    assert(!lv_obj_find_by_name(root, "app_surface"));
+    CellularConfig config;
+    config.demo = true;
+    CellularViewModel view_model(config);
+    CellularView view(view_model);
+    view.create(root, "Cellular");
+
+    CellularAtLogEntry record;
+    record.id        = 1;
+    record.timestamp = "09:41:00";
+    record.command =
+        "AT+CGDCONT=1,\"IP\",\"a-very-long-access-point-name.used-to-check-wrapping.on-compact-displays.example\"";
+    for (int line = 1; line <= 36; ++line)
+        record.response += "+DIAGNOSTIC: " + std::to_string(line) + ", registration still pending\n";
+    record.response += "END OF RESPONSE: +CME ERROR: 515";
+    record.error =
+        "The modem rejected this command while network registration was still pending. "
+        "Check the complete response above before retrying the operation.";
+    view_model.at_log_view_model().update({record});
+    select_tab(3);
+    check_at_log_layout();
+    const auto entries = visible_at_log_entries();
+    assert(entries.size() == 1);
+    auto *entry = entries.front();
+    assert(at_log_text(entry, "at_log_command") == record.command);
+    assert(at_log_text(entry, "at_log_response") == record.response);
+    assert(at_log_text(entry, "at_log_error") == record.error);
+    auto *error = lv_obj_find_by_name(entry, "at_log_error");
+    assert(error && !lv_obj_has_flag(error, LV_OBJ_FLAG_HIDDEN));
+    auto *response     = lv_obj_find_by_name(entry, "at_log_response");
+    auto *response_box = lv_obj_get_parent(response);
+    assert(lv_obj_has_flag(response_box, LV_OBJ_FLAG_SCROLLABLE));
+    assert(lv_obj_get_height(response_box) <= 360);
+    assert(lv_obj_get_height(response) > lv_obj_get_height(response_box));
+    const auto remaining = lv_obj_get_scroll_bottom(response_box);
+    assert(remaining > 0);
+    lv_obj_scroll_to_y(response_box, remaining, LV_ANIM_OFF);
+    lv_obj_update_layout(root);
+    assert(lv_obj_get_scroll_y(response_box) > 0);
+    assert(lv_obj_get_scroll_bottom(response_box) == 0);
+    assert(bounds(response).y2 <= bounds(response_box).y2);
+    lv_obj_scroll_to_view_recursive(error, LV_ANIM_OFF);
+    lv_obj_update_layout(root);
+    assert_inside(error, object("page_content"), "AT log error visibility");
+    check_at_log_layout();
+    capture(page_path(capture_path, "at-logs-error"), false);
+    view.destroy();
+    view.destroy();
+    assert(!lv_obj_find_by_name(root, "app_surface"));
 }
 
 }  // namespace
@@ -356,6 +568,8 @@ int main(int argc, char **argv)
     resize_display(width, height);
     select_tab(0);
 
+    check_at_logs(argv[3], width, height);
+
     descriptor->close();
     descriptor->close();
     assert(!lv_obj_find_by_name(root, "app_surface"));
@@ -378,6 +592,7 @@ int main(int argc, char **argv)
     check_shell();
     capture(page_path(argv[3], "error"));
     descriptor->close();
+    check_long_at_log_response(argv[3]);
     lv_display_delete(display);
     lilygo_ui_fonts_deinit();
     lv_deinit();

@@ -1,5 +1,6 @@
 #include "pages/cellular/cellular_view.hpp"
 #include "components/components.hpp"
+#include "pages/at_log/at_log_view.hpp"
 #include <cm0/typography.h>
 #include <algorithm>
 #include <cstdio>
@@ -10,11 +11,11 @@ using namespace components;
 constexpr const char *icon_signal   = "\xef\x80\x92";
 constexpr const char *icon_chip     = "\xef\x8b\x9b";
 constexpr const char *icon_location = "\xef\x84\xa4";
-const char *titles[]                = {"Cellular", "Modem", "Location"};
-const char *tab_titles[]            = {"Cellular", "Modem", "Location"};
+const char *titles[]                = {"Cellular", "Modem", "Location", "Debug"};
+const char *tab_titles[]            = {"Cellular", "Modem", "Location", "Debug"};
 const char *subtitles[]             = {"Signal, serving cell & network insight.", "Your module and SIM, in detail.",
-                                       "Satellites, signals & your position."};
-const char *icons[]                 = {icon_signal, icon_chip, icon_location};
+                                       "Satellites, signals & your position.", "Find commands and their responses."};
+const char *icons[]                 = {icon_signal, icon_chip, icon_location, LV_SYMBOL_LIST};
 
 void font(lv_obj_t *obj, int size)
 {
@@ -113,11 +114,6 @@ lv_obj_t *CellularView::create(lv_obj_t *parent, const char *application_name)
     named(heading, "app_heading");
     lv_obj_set_width(heading, 0);
     lv_obj_set_flex_grow(heading, 1);
-    auto *brand = label(heading, "LILYGO  /  RADIO MONITOR", 14, color_secondary);
-    named(brand, "app_brand");
-    lv_obj_set_style_text_letter_space(brand, 2, 0);
-    lv_obj_set_width(brand, LV_PCT(100));
-    lv_label_set_long_mode(brand, LV_LABEL_LONG_MODE_DOTS);
     title_ = label(heading, "Cellular", 40, color_container_title);
     named(title_, "app_title");
     subtitle_ = label(heading, subtitles[0], 16, color_secondary);
@@ -143,7 +139,7 @@ lv_obj_t *CellularView::create(lv_obj_t *parent, const char *application_name)
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_pad_hor(body_, 24, 0);
     lv_obj_set_style_pad_bottom(body_, 20, 0);
-    const char *page_names[] = {"page_overview", "page_modem", "page_gnss"};
+    const char *page_names[] = {"page_overview", "page_modem", "page_gnss", "page_at_logs"};
     for (size_t i = 0; i < pages_.size(); ++i) {
         pages_[i] = box(body_, LV_FLEX_FLOW_COLUMN, 22);
         named(pages_[i], page_names[i]);
@@ -151,6 +147,11 @@ lv_obj_t *CellularView::create(lv_obj_t *parent, const char *application_name)
     create_overview(pages_[0]);
     create_modem(pages_[1]);
     create_gnss(pages_[2]);
+    at_log_view_ = std::make_unique<AtLogView>(view_model_);
+    at_log_view_->create(pages_[3]);
+    lv_obj_add_event_cb(at_log_view_->query_input(), input_event, LV_EVENT_FOCUSED, this);
+    lv_obj_add_event_cb(at_log_view_->query_input(), input_event, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(at_log_view_->query_input(), keyboard_event, LV_EVENT_READY, this);
 
     feedback_ = label(surface_, "", 14, color_secondary);
     named(feedback_, "operation_status");
@@ -158,6 +159,16 @@ lv_obj_t *CellularView::create(lv_obj_t *parent, const char *application_name)
     lv_obj_set_style_pad_hor(feedback_, 28, 0);
     lv_obj_set_style_pad_ver(feedback_, 10, 0);
     lv_label_set_long_mode(feedback_, LV_LABEL_LONG_WRAP);
+
+    // Keep the bottom navigation available while the keyboard is open. The
+    // keyboard sits immediately above it and can shrink the scrollable body.
+    keyboard_ = lv_keyboard_create(surface_);
+    named(keyboard_, "input_keyboard");
+    lv_obj_set_width(keyboard_, LV_PCT(100));
+    font(keyboard_, 18);
+    lv_obj_add_flag(keyboard_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(keyboard_, keyboard_event, LV_EVENT_READY, this);
+    lv_obj_add_event_cb(keyboard_, keyboard_event, LV_EVENT_CANCEL, this);
 
     navigation_ = box(surface_, LV_FLEX_FLOW_ROW, 0);
     named(navigation_, "tab_bar");
@@ -168,7 +179,7 @@ lv_obj_t *CellularView::create(lv_obj_t *parent, const char *application_name)
     lv_obj_set_style_border_color(navigation_, lv_color_hex(color_border), 0);
     lv_obj_set_style_pad_top(navigation_, 10, 0);
     lv_obj_set_style_pad_bottom(navigation_, 18, 0);
-    const char *names[] = {"tab_overview", "tab_modem", "tab_gnss"};
+    const char *names[] = {"tab_overview", "tab_modem", "tab_gnss", "tab_at_logs"};
     for (size_t i = 0; i < tabs_.size(); ++i) {
         auto *button = box(navigation_, LV_FLEX_FLOW_COLUMN, 7);
         named(button, names[i]);
@@ -183,13 +194,6 @@ lv_obj_t *CellularView::create(lv_obj_t *parent, const char *application_name)
         lv_obj_add_event_cb(button, navigation_event, LV_EVENT_CLICKED, &nav_bindings_[i]);
         tabs_[i] = button;
     }
-    keyboard_ = lv_keyboard_create(surface_);
-    named(keyboard_, "input_keyboard");
-    lv_obj_set_width(keyboard_, LV_PCT(100));
-    font(keyboard_, 18);
-    lv_obj_add_flag(keyboard_, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_event_cb(keyboard_, keyboard_event, LV_EVENT_READY, this);
-    lv_obj_add_event_cb(keyboard_, keyboard_event, LV_EVENT_CANCEL, this);
     lv_obj_add_event_cb(surface_, size_event, LV_EVENT_SIZE_CHANGED, this);
     apply_layout();
     lv_subject_add_observer_obj(view_model_.revision_subject(), state_changed, surface_, this);
@@ -416,7 +420,7 @@ void CellularView::create_modem(lv_obj_t *page)
     auto *log      = value(activity, "modem_log", "Connect a module to see activity.", 16);
     lv_obj_set_style_min_height(log, 180, 0);
     lv_obj_set_style_text_line_space(log, 5, 0);
-    action(activity, "Clear activity", "clear_log", CellularCommand::ClearLog);
+    action(activity, "Clear activity", "clear_activity", CellularCommand::ClearLog);
     note(right,
          "Network checks read the current registration and data session. Use Connect data to enable cellular data.");
 }
@@ -623,7 +627,6 @@ void CellularView::apply_layout()
     const bool wide    = width >= 840;
     const bool compact = width < 420;
     auto *heading      = lv_obj_find_by_name(header_, "app_heading");
-    auto *brand        = lv_obj_find_by_name(header_, "app_brand");
     lv_obj_set_flex_flow(header_, compact ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(header_, compact ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
@@ -631,10 +634,6 @@ void CellularView::apply_layout()
     lv_obj_set_width(heading, compact ? LV_PCT(100) : 0);
     lv_obj_set_flex_grow(heading, compact ? 0 : 1);
     lv_obj_move_to_index(heading, compact ? 2 : 0);
-    if (compact)
-        lv_obj_add_flag(brand, LV_OBJ_FLAG_HIDDEN);
-    else
-        lv_obj_remove_flag(brand, LV_OBJ_FLAG_HIDDEN);
     if (auto *hero = lv_obj_find_by_name(surface_, "connection_card")) {
         lv_obj_set_style_pad_all(hero, wide ? 20 : 26, 0);
         lv_obj_set_style_pad_row(hero, wide ? 8 : 16, 0);
@@ -682,7 +681,7 @@ void CellularView::input_event(lv_event_t *event)
     auto *self = static_cast<CellularView *>(lv_event_get_user_data(event));
     lv_keyboard_set_textarea(self->keyboard_, lv_event_get_target_obj(event));
     lv_obj_remove_flag(self->keyboard_, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(self->navigation_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(self->navigation_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_update_layout(self->surface_);
     lv_obj_scroll_to_view_recursive(lv_event_get_target_obj(event), LV_ANIM_OFF);
 }
@@ -711,6 +710,7 @@ void CellularView::navigation_changed(lv_observer_t *observer, lv_subject_t *)
 }
 void CellularView::destroy() noexcept
 {
+    at_log_view_.reset();
     if (surface_) lv_obj_delete(surface_);
     surface_ = header_ = title_ = subtitle_ = mode_ = body_ = navigation_ = feedback_ = keyboard_ = nullptr;
     sky_plot_                                                                                     = nullptr;

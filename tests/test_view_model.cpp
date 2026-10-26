@@ -49,10 +49,18 @@ void test_navigation_and_notifications()
     assert(state_notifications == initial_state_notifications);
     view_model.select_tab(CellularTab::Gnss);
     view_model.select_tab(static_cast<CellularTab>(-1));
-    view_model.select_tab(static_cast<CellularTab>(3));
+    view_model.select_tab(static_cast<CellularTab>(4));
     view_model.select_tab(static_cast<CellularTab>(99));
     assert(view_model.selected_tab() == CellularTab::Gnss);
     assert(navigation_notifications == initial_navigation_notifications + 1);
+
+    view_model.select_tab(CellularTab::AtLogs);
+    assert(view_model.selected_tab() == CellularTab::AtLogs);
+    assert(lv_subject_get_int(view_model.navigation_subject()) == static_cast<int>(CellularTab::AtLogs));
+    assert(navigation_notifications == initial_navigation_notifications + 2);
+    assert(state_notifications == initial_state_notifications);
+    view_model.select_tab(CellularTab::AtLogs);
+    assert(navigation_notifications == initial_navigation_notifications + 2);
 
     assert(!view_model.poll());
     assert(state_notifications == initial_state_notifications);
@@ -64,8 +72,8 @@ void test_navigation_and_notifications()
     assert(view_model.state().sim_ready);
     assert(view_model.state().registered);
     assert(state_notifications > pending_notifications);
-    assert(view_model.selected_tab() == CellularTab::Gnss);
-    assert(navigation_notifications == initial_navigation_notifications + 1);
+    assert(view_model.selected_tab() == CellularTab::AtLogs);
+    assert(navigation_notifications == initial_navigation_notifications + 2);
 
     const int settled_notifications = state_notifications;
     for (int index = 0; index < 5; ++index) assert(!view_model.poll());

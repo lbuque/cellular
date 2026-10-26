@@ -5,7 +5,10 @@
 #include <array>
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
+
+class AtLogView;
 
 class CellularView {
 public:
@@ -57,9 +60,10 @@ private:
     lv_obj_t *signal_chart_           = nullptr;
     lv_chart_series_t *signal_series_ = nullptr;
     lv_obj_t *signal_quality_         = nullptr;
-    std::array<lv_obj_t *, 3> pages_{};
-    std::array<lv_obj_t *, 3> tabs_{};
-    std::array<Navigation, 3> nav_bindings_{};
+    std::array<lv_obj_t *, 4> pages_{};
+    std::array<lv_obj_t *, 4> tabs_{};
+    std::array<Navigation, 4> nav_bindings_{};
+    std::unique_ptr<AtLogView> at_log_view_;
     std::deque<Action> actions_;
     std::map<std::string, lv_obj_t *> values_;
     std::map<std::string, lv_obj_t *> inputs_;
