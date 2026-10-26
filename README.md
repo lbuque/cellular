@@ -1,83 +1,204 @@
-# Cellular
+# LILYGO Cellular
 
-为 LILYGO UI 开发的蜂窝网络与 GNSS 监测工具，信息组织参考
-[Cellular-Z](https://play.google.com/store/apps/details?id=make.more.r2d2.cellular_z.play)，
-采用 iOS 风格的大标题、分组卡片和导航，支持竖屏与横屏布局。
-模组协议参考 [T-Display-K230 的 Cellular 实现](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/main/k230_launcher)。
+**English** | [简体中文](README.zh-CN.md)
 
-![Cellular 横屏预览](assets/previews/preview-landscape.png)
+LILYGO Cellular is a cellular network, signal, modem, and GNSS monitor for LILYGO UI. It is built with C++17, [LILYGO UI AppKit](https://github.com/LILYGO-UI/cm0-appkit), and LVGL 9.5. The interface uses iOS-inspired information cards and navigation, with layouts for portrait, landscape, and compact desktop viewports.
 
-应用通过串口连接运行 **Nordic Serial LTE Modem（SLM）固件的 nRF9151**。
-监测范围对应单个模组提供的 LTE-M / NB-IoT、SIM、基站信号参数和 GNSS 数据。
-真实模式中，硬件未提供的参数显示为未知，不用演示值填充。
+The application communicates with an nRF9151 running Nordic Serial LTE Modem (SLM) firmware. It provides a CM0 ARM64 Linux build and an SDL2 desktop simulator for development and testing. The protocol and information grouping are based on the [Cellular-Z](https://play.google.com/store/apps/details?id=make.more.r2d2.cellular_z.play) app and the [T-Display-K230 cellular implementation](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/main/k230_launcher).
 
-| 页面 | 功能 |
-| --- | --- |
-| Cellular | 运营商、SIM、网络注册、服务小区参数、RSRP / RSRQ 与信号趋势 |
-| Modem | IMEI、固件、SIM 标识、APN 配置、数据连接开关、Ping 和 AT 日志 |
-| Location（GNSS） | 启停定位，查看经纬度、高度、UTC、HDOP、卫星天空图和 NMEA 数据 |
+## Preview
 
-Cellular 页按 Cellular-Z 的 SIM、网络运营商、服务小区和信号信息分组，
-展示 MCC / MNC、TAC、Cell ID、PCI、EARFCN 与 LTE Band。模组连接且空闲时，
-应用每 5 秒触发只读监测，RSRP 趋势保留最近 60 次采样。参数以模组实际响应为准。
+<p>
+  <img src="assets/previews/preview1.png" alt="Cellular network and signal overview" width="240">
+  <img src="assets/previews/preview-landscape.png" alt="Responsive landscape overview" width="240">
+  <img src="assets/previews/preview-location.png" alt="GNSS position and satellite sky view" width="240">
+  <img src="assets/previews/preview-at-logs.png" alt="AT command log search" width="240">
+</p>
 
-## 桌面预览
+## Features
 
-需要 CMake 3.21+、C/C++17 编译器、`pkg-config`、SDL2 和可通过 `PATH`
-调用的 LPM。SDK 由 `third_party/cm0-appkit` 提供，通过
-`find_package(LilyGoUI CONFIG REQUIRED)` 集成。
+- **Cellular overview:** view the operator, SIM state, registration, serving-cell values, RSRP / RSRQ, and recent signal history. The page shows MCC / MNC, TAC, Cell ID, PCI, EARFCN, and LTE band when the modem provides them.
+- **Modem and SIM:** inspect IMEI, firmware, ICCID, IMSI, APN, packet-data state, IP address, and raw modem activity. Set the APN, activate or deactivate data, and run a ping diagnostic.
+- **GNSS location:** start and stop GNSS, view latitude, longitude, altitude, UTC, HDOP, visible satellites, a sky plot, and NMEA data.
+- **AT command log:** review each command with its complete response and error text, search commands or response content, browse ten records per page, and clear the current session log. Search is case-insensitive and keeps complete multi-line transactions together.
+- **Responsive interface:** use the same navigation and state model in portrait and landscape layouts. The Debug page includes an on-screen keyboard for command and response searches.
+- **Demo and hardware modes:** the desktop simulator starts with explicit local demo data. Real mode reads the modem's responses and leaves unsupported or missing values unknown instead of filling them with demo values.
+- **Background modem work:** serial exchanges and polling run outside the LVGL view code, while state updates are published on the UI thread.
+
+The monitor targets the LTE-M / NB-IoT, SIM, serving-cell, signal, and GNSS capabilities exposed by one nRF9151 modem. Other modems may support basic AT commands but are not guaranteed to support Nordic `AT#X...` and `AT%X...` extensions. GNSS requires compatible SLM firmware, a modem UART, and a GNSS antenna with a usable view of the sky. Modem power, pin multiplexing, SIM installation, antenna wiring, and serial permissions are provided by the device system.
+
+While a real modem is connected and idle, the application performs read-only monitoring every five seconds and keeps the most recent 60 RSRP samples. AT history is kept in memory for the current process, up to 200 transactions or 128 KiB of text. Demo mode does not open a serial port or transmit data. A real connection failure stays visible as an error and does not silently switch to demo mode.
+
+## Development Environment
+
+Project identity, version, package metadata, and build entry points come from [`lpm.toml`](lpm.toml) and [`CMakePresets.json`](CMakePresets.json). Run project commands from the repository root.
+
+### Get the Source
+
+```sh
+git clone --recurse-submodules https://github.com/LILYGO-UI/cellular.git
+cd cellular
+```
+
+For an existing checkout, initialize the pinned AppKit dependency:
 
 ```sh
 git submodule update --init --recursive
-cmake --preset host-simulator
-cmake --build --preset host-simulator --parallel
+```
+
+The project consumes AppKit directly from `third_party/cm0-appkit`; a separate prebuilt AppKit installation is not required for the simulator. The bundled LVGL 9.5.0 source is used by the presets, and network fetching is disabled.
+
+### Host Dependencies
+
+Use CMake 3.21 or later, CTest and CPack, a C/C++ compiler with C++17 support, `pkg-config`, `patch`, SDL2, FreeType, Git, and LPM. The SDL2 simulator uses the host display; FreeType provides font rendering; AppKit supplies the bundled LVGL sources and shared UI fonts.
+
+#### Debian 12 / Ubuntu 24.04 or Later
+
+```sh
+sudo apt update
+sudo apt install build-essential cmake git pkg-config patch libsdl2-dev \
+  libfreetype6-dev python3 python3-venv python3-pip
+```
+
+On older distributions, upgrade CMake and Python to the minimum versions above.
+
+#### macOS
+
+Install the Xcode Command Line Tools if needed, then install dependencies with [Homebrew](https://brew.sh/):
+
+```sh
+xcode-select --install
+brew install git cmake pkg-config patch sdl2 freetype python
+```
+
+Complete the Homebrew shell setup so that `brew` and its installed tools are on `PATH`.
+
+#### LPM
+
+CMake invokes `lpm metadata --format cmake` during configuration. Install LPM in a project-local Python environment:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install "git+https://github.com/LILYGO-UI/lpm.git"
+lpm --version
+```
+
+Reactivate the environment with `. .venv/bin/activate` in each new terminal before running `lpm`. CMake searches `.venv/bin` as well as `PATH`. An existing LPM installation can also be selected with `-DLPM_EXECUTABLE=/absolute/path/to/lpm` during configuration.
+
+Check the host environment before building:
+
+```sh
+cmake --version
+python --version
+pkg-config --modversion sdl2 freetype2
+lpm metadata --format cmake
+```
+
+### Device Cross Compiler
+
+Skip this step when only building the desktop simulator. CM0 device builds require an AArch64 Linux cross compiler on the development machine.
+
+**Debian / Ubuntu:**
+
+```sh
+sudo apt install gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+```
+
+**Apple Silicon macOS:**
+
+```sh
+brew install aarch64-unknown-linux-gnu
+```
+
+The BSP toolchain expects these executable names on `PATH`:
+
+```sh
+aarch64-linux-gnu-gcc --version
+aarch64-linux-gnu-g++ --version
+```
+
+See [CM0BspBuilder](https://github.com/LILYGO-UI/CM0BspBuilder) for SDK host and compiler requirements. The BSP supplies target headers and libraries but does not install the host cross compiler.
+
+## Build and Test
+
+After completing the environment setup, use LPM from the repository root. It reads the build presets and package output directory from `lpm.toml`.
+
+### Desktop Simulator
+
+```sh
+lpm start --foreground
+```
+
+This configures, builds, and starts the SDL2 simulator. To reuse an existing build:
+
+```sh
 CELLULAR_DEMO=1 lpm start --no-build --foreground
 ```
 
-桌面默认使用演示数据，界面会显示 Demo。演示模式下的网络、信号和定位结果
-均为本地示例，不会连接网络或串口。设置 `CELLULAR_DEMO=1` 可显式启用演示模式。
+Desktop platforms default to local demo mode. Demo mode displays simulated modem, cellular, signal, and GNSS values without opening a serial port. A graphical desktop session is required.
 
-## 连接真实模组
-
-Linux AArch64 设备默认使用 `/dev/ttyACM0`，串口参数为 **115200、8N1**。
-也可显式指定 USB 串口：
+To use a real modem on a Linux AArch64 device, the default port is `/dev/ttyACM0`, with 115200 baud, 8 data bits, no parity, and one stop bit. The port can be overridden and real mode can be selected explicitly:
 
 ```sh
 CELLULAR_DEMO=0 CELLULAR_PORT=/dev/ttyUSB0 lilygo-ui-cellular
 ```
 
-`CELLULAR_PORT` 指定端口时会默认启用真实模组模式；`CELLULAR_DEMO` 的显式设置
-优先。模组供电、串口引脚复用、SIM、天线及串口访问权限应先在系统上配置。
-串口由应用独占，使用前关闭占用同一端口的串口终端或其他模组管理程序。
-连接失败、SIM 未就绪和网络未注册会显示实际状态，不会自动切换为演示成功。
+`CELLULAR_PORT` selects real mode when `CELLULAR_DEMO` is not set; an explicit `CELLULAR_DEMO` value takes priority. Close other programs that use the same serial port. APN values should come from the network operator; disconnect data before changing the APN and reconnect afterward.
 
-APN 应使用运营商提供的值；先断开数据连接，修改 APN 后再重新连接。
-界面输入与日志保存在当前会话内。
+### Tests
 
-## 测试
+Configure and build the host simulator, then run all tests:
 
 ```sh
+lpm test
+```
+
+| Test | Coverage |
+| --- | --- |
+| `cellular-core` | Model validation, demo behavior, AT and NMEA parsing, modem state, GNSS state, serial protocol, and PTY modem exchanges |
+| `cellular-view-model` | Navigation, commands, notifications, APN and ping forms, and periodic signal monitoring |
+| `cellular-at-log` | Complete transaction association, response and error search, pagination, history limits, clearing, and state notifications |
+| `cellular-render-portrait` | Rendering and interactions at `568 x 1232` |
+| `cellular-render-landscape` | Rendering and interactions at `1232 x 568` |
+| `cellular-render-compact` | Rendering and interactions at `320 x 568` |
+
+The render tests write the main snapshots below to `build/host-simulator`:
+
+```text
+cellular-portrait.ppm
+cellular-landscape.ppm
+cellular-compact.ppm
+```
+
+The same runs also produce page snapshots such as `*-modem.ppm`, `*-gnss.ppm`, `*-sky.ppm`, `*-at-logs.ppm`, `*-at-logs-search.ppm`, and `*-at-logs-error.ppm`. Inspect the snapshots after UI changes; passing assertions alone does not verify visual layout. Automated tests use demo data and simulated serial devices and do not replace testing with a real nRF9151, SIM, network, or GNSS antenna.
+
+### CM0 Device Build
+
+The device preset targets CM0 Raspberry Pi OS on AArch64, uses a Release build, disables host tests, and installs under `/usr`. Cross-compile and create the Debian package:
+
+```sh
+lpm pack
+```
+
+The first `lpm pack` (or `cmake --preset cm0-cross`) uses the [CM0 BSP toolchain](cmake/cm0-bsp-toolchain.cmake) to download BSP `0.1.0`, verify its pinned SHA-256 checksum, and cache the sysroot under `.cache/cm0-bsp/0.1.0/sysroot`. The first download requires access to GitHub; later configurations reuse the cache. To choose another cache location, pass `-DCM0_BSP_CACHE_DIR=/absolute/path/to/cache` during configuration.
+
+Cross compilation needs the target libraries and headers supplied by the SDK, including DRM and FreeType. CPack writes an ARM64 `.deb` to `dist/`. The package installs the executable, Launcher manifest, icon, desktop entry, AppStream metadata, and AppKit font license notices. The target system must provide the declared runtime dependencies, including `lilygo-ui-appkit-dev >= 0.1.0`.
+
+<details>
+<summary>Underlying CMake commands</summary>
+
+LPM wraps the following steps. They can also be run directly when debugging the build configuration; LPM is still required to read project metadata.
+
+Host build and tests:
+
+```sh
+cmake --preset host-simulator
+cmake --build --preset host-simulator --parallel
 ctest --preset host-simulator
 ```
 
-测试覆盖独立 Model / AT 协议解析、ViewModel 状态发布和无头 UI 交互。
-PTY 伪终端用例验证模组查询、未知参数、只读监测、可选命令不支持、断线、
-异步取消和串口缺失。渲染覆盖 `568×1232` 竖屏、`1232×568` 横屏和
-`320×568` 紧凑视口，产物为：
-
-```text
-build/host-simulator/cellular-portrait.ppm
-build/host-simulator/cellular-landscape.ppm
-build/host-simulator/cellular-compact.ppm
-```
-
-自动化测试使用演示数据和模拟串口，不替代真实 nRF9151、SIM、网络与 GNSS
-天线的设备联调。
-
-## 设备构建与打包
-
-需要 `aarch64-linux-gnu-gcc` 和 `aarch64-linux-gnu-g++`。交叉构建首次配置时
-下载锁定版本的 CM0 BSP，验证 SHA-256 后缓存到 `.cache/cm0-bsp/`。
+Device build and packaging:
 
 ```sh
 cmake --preset cm0-cross
@@ -85,19 +206,28 @@ cmake --build --preset cm0-cross --parallel
 cpack --config build/cm0-cross/CPackConfig.cmake -B dist
 ```
 
-已有 BSP 缓存时，可在配置命令中添加 `-DCM0_BSP_CACHE_DIR=/path/to/cm0-bsp`。
-Debian 包包含可执行文件、Launcher manifest、图标、Desktop / AppStream 元数据
-及 AppKit 字体许可证。
+</details>
 
-产品配置统一保存在 `lpm.toml`：包名 `lilygo-ui-cellular`，应用 ID
-`cc.lilygo.ui.Cellular`。部署默认值也可在该文件中修改，再执行 `lpm deploy`。
+### Troubleshooting
 
-## 开发
+| Symptom | Action |
+| --- | --- |
+| `lpm is required to read project metadata` | Install LPM in `.venv`, put it on `PATH`, or set `LPM_EXECUTABLE`. |
+| `LilyGoUI` or bundled LVGL cannot be found | Initialize the pinned AppKit submodule with `git submodule update --init --recursive`. |
+| SDL2 or FreeType is missing | Install the host development packages and check `pkg-config --modversion sdl2 freetype2`. |
+| Homebrew libraries are not found | Configure with `cmake --preset host-simulator -DCMAKE_PREFIX_PATH="$(brew --prefix)"`. |
+| BSP download fails | Check access to GitHub releases and available disk space, then rerun configuration. |
+| The real modem cannot be opened | Check the selected port, serial permissions, modem power, UART pin configuration, and whether another process owns the port. |
+| SIM, network, or GNSS data is unavailable | Check the SIM, antenna, SLM firmware, network registration, and the Debug page for the complete AT response and error. |
 
-- [工程约束](docs/00-overview.md)
-- [UI 开发规范](docs/01-user-interface.md)
-- [Cellular 设计、协议与边界](docs/02-cellular.md)
+## Documentation
 
-页面遵循 `View → ViewModel → Model`。LVGL 只在主线程使用；独立工作线程负责
-串口交换，完成后由主线程发布可观察状态。文本统一使用 AppKit 字体，布局
-依据父容器实际尺寸自适应。格式化沿用仓库的 `.clang-format`。
+| Guide | Contents |
+| --- | --- |
+| [Architecture overview](docs/00-overview.md) | Project constraints, module boundaries, data flow, build workflow, and acceptance requirements |
+| [UI development guidelines](docs/01-user-interface.md) | Layout, typography, ownership, responsive behavior, and UI validation requirements |
+| [Cellular design and protocol](docs/02-cellular.md) | Information architecture, AT commands, GNSS behavior, runtime configuration, logging, and device acceptance |
+
+## Acknowledgments
+
+The cellular information grouping is inspired by [Cellular-Z](https://play.google.com/store/apps/details?id=make.more.r2d2.cellular_z.play). Modem protocol behavior references the [T-Display-K230 cellular implementation](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/main/k230_launcher) and Nordic nRF9151 Serial LTE Modem behavior. The application uses [LILYGO UI AppKit](https://github.com/LILYGO-UI/cm0-appkit) and [LVGL](https://lvgl.io/). The project is distributed under the MIT license; follow the modem firmware, network operator, and device platform requirements when running or distributing it.
