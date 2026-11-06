@@ -2,7 +2,7 @@ schema_version = 1
 
 [project]
 package = "lilygo-ui-cellular"
-version = "0.1.0"
+version = "0.1.1"
 app_id = "cc.lilygo.ui.Cellular"
 title = "Cellular"
 summary = "Cellular network, signal and GNSS monitoring for LILYGO"
