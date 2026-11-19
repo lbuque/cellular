@@ -138,7 +138,10 @@ CELLULAR_DEMO=1 lpm start --no-build --foreground
 
 Desktop platforms default to local demo mode. Demo mode displays simulated modem, cellular, signal, and GNSS values without opening a serial port. A graphical desktop session is required.
 
-To use a real modem on a Linux AArch64 device, the default port is `/dev/ttyACM0`, with 115200 baud, 8 data bits, no parity, and one stop bit. The port can be overridden and real mode can be selected explicitly:
+To use a real modem on a Linux device, the AppKit platform profile selects the
+default nRF9151 UART (`/dev/ttyACM0` on CM0 and `/dev/ttyS3` on K230), with 115200 baud,
+8 data bits, no parity, and one stop bit. The port can be overridden and real
+mode can be selected explicitly:
 
 ```sh
 CELLULAR_DEMO=0 CELLULAR_PORT=/dev/ttyUSB0 lilygo-ui-cellular
@@ -231,3 +234,20 @@ cpack --config build/cm0-cross/CPackConfig.cmake -B dist
 ## Acknowledgments
 
 The cellular information grouping is inspired by [Cellular-Z](https://play.google.com/store/apps/details?id=make.more.r2d2.cellular_z.play). Modem protocol behavior references the [T-Display-K230 cellular implementation](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/main/k230_launcher) and Nordic nRF9151 Serial LTE Modem behavior. The application uses [LILYGO UI AppKit](https://github.com/LILYGO-UI/cm0-appkit) and [LVGL](https://lvgl.io/). The project is distributed under the MIT license; follow the modem firmware, network operator, and device platform requirements when running or distributing it.
+
+## K230 Debian riscv64 packages
+
+The `k230-debian` preset builds the application for T-Display-K230 Debian
+riscv64. Use LPM with architecture selection support and an AppKit source SDK
+that provides `cmake/k230-debian-toolchain.cmake`. The existing CM0 ARM64 and
+host simulator presets remain available.
+
+Install `gcc-riscv64-linux-gnu` and `g++-riscv64-linux-gnu` on Linux, or LLVM, LLD and dpkg on macOS (`brew install llvm lld dpkg`). From this application's repository, run the packaging command.
+
+```sh
+lpm pack --arch riscv64
+```
+
+The `k230-debian` CMake preset downloads the pinned Debian BSP from the `LILYGO-UI/canaan-gen` release and verifies its SHA-256. It keeps the archive and `sysroot/` in this project's `.cache/k230-bsp/20261116T104343Z/`. The next build reuses the cache offline, even with a new `build/` directory. Packages appear in `dist/`.
+
+Run `lpm set-target k230` once to use `lpm pack` for subsequent builds. To use your own Debian sysroot, set `LILYGO_UI_DEBIAN_SYSROOT` before the first configure, or pass `-DLILYGO_UI_DEBIAN_SYSROOT=/path/to/sysroot` to CMake. The pinned `third_party/cm0-appkit` supplies the application SDK. `-DLilyGoUI_DIR=/path/to/appkit` selects another copy.

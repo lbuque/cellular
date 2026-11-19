@@ -1,6 +1,7 @@
 #include "pages/cellular/cellular_model.hpp"
 #include "services/cellular_protocol.hpp"
 #include "services/serial_transport.hpp"
+#include <cm0/hardware.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -95,7 +96,7 @@ void demo_network(CellularState& s)
 CellularConfig CellularConfig::from_environment()
 {
     CellularConfig config;
-#if !defined(__linux__) || !defined(__aarch64__)
+#if !defined(__linux__) || LILYGO_CELLULAR_SIMULATOR
     config.demo = true;
 #endif
     if (const char* port = std::getenv("CELLULAR_PORT"); port && *port) {
@@ -123,6 +124,8 @@ struct CellularModel::Impl {
     std::thread worker;
     SerialTransport transport;
     cellular_protocol::StreamParser parser;
+    lilygo::ui::Hardware hardware;
+    std::chrono::steady_clock::time_point last_battery_read{};
     bool gnss_explicitly_stopped   = false;
     std::size_t demo_sample_index = 0;
     std::uint64_t next_at_log_id   = 1;
@@ -141,6 +144,7 @@ struct CellularModel::Impl {
             state.status = "Ready to connect";
             append_log(state, "nRF9151 UART · " + config.port + " · 115200 8N1");
         }
+        refresh_battery(state);
         worker_state = state;
         worker       = std::thread([this] { run(); });
     }
@@ -155,6 +159,22 @@ struct CellularModel::Impl {
         std::lock_guard<std::mutex> lock(mutex);
         if (clear_log_requested.exchange(false)) clear_logs(worker_state);
         if (!job) result = worker_state;
+    }
+    void refresh_battery(CellularState& target)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (last_battery_read.time_since_epoch().count() != 0 &&
+            now - last_battery_read < std::chrono::seconds(1))
+            return;
+        last_battery_read = now;
+        lilygo::ui::BatteryState battery;
+        if (hardware.read_battery(&battery) == lilygo::ui::HardwareError::ok && battery.present) {
+            target.battery_percent = battery.capacity_percent;
+            target.battery_charging = battery.charging;
+        } else {
+            target.battery_percent = -1;
+            target.battery_charging = false;
+        }
     }
     void record_exchange(const std::string& cmd, const std::string& response, const std::string& error = {},
                          const std::string& timestamp = log_timestamp())
@@ -559,6 +579,7 @@ bool CellularModel::poll()
     const auto revision = impl_->state.revision + 1;
     impl_->state        = std::move(*impl_->result);
     impl_->result.reset();
+    impl_->refresh_battery(impl_->state);
     impl_->state.revision = revision;
     return true;
 }

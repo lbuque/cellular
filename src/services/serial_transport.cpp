@@ -1,4 +1,5 @@
 #include "services/serial_transport.hpp"
+#include "platform_paths.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -41,7 +42,7 @@ void SerialTransport::close() noexcept
 bool SerialTransport::open(const std::string& path, std::string& error)
 {
     if (fd_ >= 0) return true;
-    const auto lock = path == "/dev/ttyACM0"
+    const auto lock = path == LILYGO_UI_DEFAULT_MODEM_PATH
                           ? "/tmp/lilygo_nrf9151_uart.lock"
                           : "/tmp/lilygo-cellular-" + std::to_string(std::hash<std::string>{}(path)) + ".lock";
     lock_fd_        = ::open(lock.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);

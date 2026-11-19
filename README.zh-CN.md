@@ -136,9 +136,11 @@ lpm start --foreground
 CELLULAR_DEMO=1 lpm start --no-build --foreground
 ```
 
-非 Linux AArch64 桌面平台默认进入本地演示模式。演示模式显示模拟的模组、蜂窝网络、信号和 GNSS 数据，不会打开串口。运行应用需要图形桌面会话。
+桌面模拟器默认进入本地演示模式。演示模式显示模拟的模组、蜂窝网络、信号和 GNSS 数据，不会打开串口。运行应用需要图形桌面会话。
 
-在 Linux AArch64 设备上使用真实模组时，默认串口为 `/dev/ttyACM0`，串口参数为 115200、8 数据位、无校验、1 个停止位。也可以覆盖串口并显式启用真实模式：
+在 Linux 设备上使用真实模组时，AppKit 按平台提供 nRF9151 的默认串口（CM0 为
+`/dev/ttyACM0`，K230 为 `/dev/ttyS3`），串口参数为 115200、8 数据位、无校验、1
+个停止位。也可以覆盖串口并显式启用真实模式：
 
 ```sh
 CELLULAR_DEMO=0 CELLULAR_PORT=/dev/ttyUSB0 lilygo-ui-cellular
@@ -231,3 +233,22 @@ cpack --config build/cm0-cross/CPackConfig.cmake -B dist
 ## 致谢
 
 蜂窝信息分组参考 [Cellular-Z](https://play.google.com/store/apps/details?id=make.more.r2d2.cellular_z.play)。模组协议行为参考 [T-Display-K230 的 Cellular 实现](https://github.com/Xinyuan-LilyGO/T-Display-K230/tree/main/k230_launcher)和 Nordic nRF9151 Serial LTE Modem 行为。界面使用 [LILYGO UI AppKit](https://github.com/LILYGO-UI/cm0-appkit) 和 [LVGL](https://lvgl.io/)。项目使用 MIT 许可证；运行或分发应用时，请遵守模组固件、运营商网络和设备平台的相关要求。
+
+## K230 Debian riscv64 打包
+
+`k230-debian` preset 用于 T-Display-K230 的 Debian riscv64 应用构建。
+需要支持架构选择的 LPM，以及包含 `cmake/k230-debian-toolchain.cmake` 的
+AppKit 源码 SDK。原有 CM0 ARM64 和桌面模拟器 preset 仍可使用。
+
+Linux 主机安装 `gcc-riscv64-linux-gnu` 和 `g++-riscv64-linux-gnu`，macOS 主机用 `brew install llvm lld dpkg` 安装交叉编译和打包工具。在应用仓库根目录运行打包命令。
+
+```sh
+lpm pack --arch riscv64
+```
+
+`k230-debian` CMake 预设首次配置时从 `LILYGO-UI/canaan-gen` Release 下载固定版本的 Debian BSP，校验 SHA-256，并将压缩包和 `sysroot/` 保存在当前项目的 `.cache/k230-bsp/20261116T104343Z/`。之后可以离线打包，重新生成 `build/` 也会复用缓存。生成的 `.deb` 在 `dist/` 目录。
+
+执行一次 `lpm set-target k230` 后，后续直接运行 `lpm pack`。如需自定义 Debian sysroot，在首次配置前设置 `LILYGO_UI_DEBIAN_SYSROOT`，或向 CMake 传入 `-DLILYGO_UI_DEBIAN_SYSROOT=/path/to/sysroot`。AppKit 默认使用 `third_party/cm0-appkit`，可用 `-DLilyGoUI_DIR=/path/to/appkit` 指定其他版本。
+
+执行 `lpm set-target k230` 可将 K230 保存为默认打包目标，此后直接运行
+`lpm pack` 即会选择 riscv64。

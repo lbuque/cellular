@@ -14,8 +14,8 @@ C++17 Model、串口服务及 LVGL 9.5 页面实现，不依赖 Launcher 源码�
 数据范围以单个 nRF9151 的 LTE-M / NB-IoT 与 GNSS 能力为准，界面不模拟
 设备不具备的无线制式、额外 SIM 或无线接口。
 
-K230 专属的 `/dev/mem`、GPIO 电源控制和引脚复用代码不适用于当前
-Linux AArch64 平台，因此模组供电及串口准备由设备系统负责。
+CM0 和 K230 上的模组供电、GPIO 电源控制及串口引脚复用由设备系统负责，
+应用使用系统准备好的串口设备。
 
 ## 信息架构与视觉
 
@@ -89,9 +89,17 @@ Model 不依赖 LVGL。串口工作线程只持有后端资源，不访问 widge
 
 ## 模组与协议
 
-目标设备为运行 Nordic SLM 固件的 nRF9151。默认串口 `/dev/ttyACM0`，固定
+目标设备为运行 Nordic SLM 固件的 nRF9151。AppKit 通过
+`LILYGO_UI_DEFAULT_MODEM_PATH` 提供默认串口：CM0 为 `/dev/ttyACM0`，
+K230 为 `/dev/ttyS3`。固定
 115200 baud、8 data bits、无校验、1 stop bit。其他模组即使提供基础 AT
 命令，也不一定兼容 Nordic 的 `AT#X...` 和 `AT%X...` 扩展。
+
+K230 的 `/dev/ttyS1` 连接 nRF52840，其 AT 响应不能用于确认 nRF9151 就绪。
+nRF9151 还需要系统持续拉高 GPIO2 使能脚；参考 Launcher 会在拉高后等待
+600 ms 再打开串口。设备树须将 UART3 配到 IO28/IO29，并将 IO50/IO51 切回
+GPIO 以避免 RX 冲突。Cellular 直接使用系统准备的串口，不执行这些板级初始化。
+具体来源与手动验证方法见 [AppKit K230 nRF9151 bring-up](../third_party/cm0-appkit/docs/hardware.md#k230-nrf9151-bring-up)。
 
 `%XMONITOR` 的字段位置参照 Nordic SDK v2.9.0 的
 [link_api.c](https://github.com/nrfconnect/sdk-nrf/blob/v2.9.0/samples/cellular/modem_shell/src/link/link_api.c#L244)，
@@ -138,7 +146,7 @@ Modem 页可配置 APN、启停 PDP 数据连接及执行 Ping；这些操作会
 | `CELLULAR_DEMO=0` | 强制真实模组 |
 | `CELLULAR_PORT=/dev/ttyUSB0` | 覆盖串口；未显式设置 Demo 时启用真实模组 |
 
-没有环境变量时，桌面平台默认演示，Linux AArch64 默认真实模组。界面明确
+没有环境变量时，桌面模拟器默认演示，CM0 和 K230 的 Linux 设备构建默认真实模组。界面明确
 展示 Demo 状态；演示数据与真实模组失败状态不混用。APN、Ping 目标和
 界面输入仅保存在进程内，当前版本不持久化设置。
 

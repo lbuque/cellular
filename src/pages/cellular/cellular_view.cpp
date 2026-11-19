@@ -363,6 +363,8 @@ void CellularView::create_overview(lv_obj_t *page)
     value(row(network, "IP address"), "overview_ip", "—", 18);
     divider(network);
     value(row(network, "Access point"), "overview_apn", "—", 18);
+    divider(network);
+    value(row(network, "Device battery"), "device_battery", "—", 18);
     action(right, "Refresh all information", "refresh_connection", CellularCommand::Refresh, true);
     auto *hint_text = value(right, "mode_hint", "", 14);
     lv_obj_set_style_text_color(hint_text, lv_color_hex(color_secondary), 0);
@@ -542,6 +544,12 @@ void CellularView::update_state()
     put("overview_ip", s.ip);
     put("ip", s.ip);
     put("overview_apn", s.apn);
+    if (s.battery_percent >= 0) {
+        put("device_battery", std::to_string(s.battery_percent) + "%" +
+                                  (s.battery_charging ? " · charging" : ""));
+    } else {
+        put("device_battery", "Unavailable");
+    }
     put("apn", s.apn);
     put("mode_hint", s.demo ? "Demo mode uses sample data. Connect a module in live mode for real measurements."
                             : "Live measurements from your connected cellular module.");

@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "platform_paths.hpp"
+
 enum class CellularTab { Overview, Modem, Gnss, AtLogs };
 enum class CellularCommand {
     Refresh,
@@ -72,6 +74,8 @@ struct CellularState {
     double hdop            = 0;
     std::uint64_t revision = 0;
     std::string port;
+    int battery_percent = -1;
+    bool battery_charging = false;
     std::string status = "Ready";
     std::string error;
     std::string operator_name = "Not connected";
@@ -93,7 +97,7 @@ struct CellularState {
 
 struct CellularConfig {
     bool demo              = false;
-    std::string port       = "/dev/ttyACM0";
+    std::string port       = LILYGO_UI_DEFAULT_MODEM_PATH;
     int command_timeout_ms = 3000;
     static CellularConfig from_environment();
 };

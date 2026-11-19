@@ -16,6 +16,28 @@
 
 using namespace std::chrono_literals;
 namespace {
+void test_environment_config()
+{
+    unsetenv("CELLULAR_PORT");
+    unsetenv("CELLULAR_DEMO");
+    const auto defaults = CellularConfig::from_environment();
+    assert(defaults.port == LILYGO_UI_DEFAULT_MODEM_PATH);
+#if defined(__linux__)
+    assert(defaults.demo == static_cast<bool>(LILYGO_CELLULAR_TEST_SIMULATOR));
+#else
+    assert(defaults.demo);
+#endif
+    setenv("CELLULAR_PORT", "/dev/cellular-test-port", 1);
+    const auto custom = CellularConfig::from_environment();
+    assert(custom.port == "/dev/cellular-test-port" && !custom.demo);
+    setenv("CELLULAR_DEMO", "1", 1);
+    assert(CellularConfig::from_environment().demo);
+    setenv("CELLULAR_DEMO", "0", 1);
+    assert(!CellularConfig::from_environment().demo);
+    unsetenv("CELLULAR_PORT");
+    unsetenv("CELLULAR_DEMO");
+}
+
 void complete(CellularModel& model)
 {
     const auto end = std::chrono::steady_clock::now() + 3s;
@@ -556,6 +578,7 @@ void test_missing_uart_and_cancellation()
 }  // namespace
 int main()
 {
+    test_environment_config();
     test_demo_and_validation();
     test_demo_at_log();
     test_protocol();
